@@ -122,7 +122,7 @@ const renderPage = (item) => `<!DOCTYPE html>
       ${item.facts.map(({ label, value }) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('\n      ')}
       <dt>Estado digital</dt><dd>${apply ? 'Publicado; pendiente de verificación en cadena' : 'Vista previa; aún no publicado'}</dd>
     </dl>
-    <p class="seal">Una moneda física = una pieza digital. Edición declarada: 1/1.</p>
+    <p class="seal">Una moneda física = una pieza digital. Emisión: 1. Sin reemisión.</p>
   </main>
 </body>
 </html>
@@ -177,7 +177,7 @@ writeFileSync(join(outputDir, 'stellar-plan.json'), `${JSON.stringify(stellarPla
 writeFileSync(join(outputDir, 'changes.json'), `${JSON.stringify({ mode: apply ? 'apply' : 'preview', files: previewFiles }, null, 2)}\n`);
 
 if (withXdr) {
-  const { Asset, BASE_FEE, Networks, Operation, TransactionBuilder, rpc } = await import('@stellar/stellar-sdk');
+  const { Asset, BASE_FEE, Networks, Operation, TransactionBuilder, inspectTransaction, rpc } = await import('@stellar/stellar-sdk');
   const rpcServer = new rpc.Server('https://mainnet.sorobanrpc.com');
   const load = async (account) => {
     try {
@@ -197,8 +197,54 @@ if (withXdr) {
     mintBuilder.addOperation(Operation.payment({ destination: receiver, asset, amount: '1' }));
   }
   const mintTx = mintBuilder.setTimeout(86400).build();
+  const assetReview = (asset) => ({
+    asset_code: asset.getCode(),
+    issuer: asset.getIssuer(),
+  });
+  const transactionReview = (tx) => {
+    if (tx.signatures.length !== 0) throw new Error('La revisión solo admite transacciones sin firmar.');
+    const inspected = inspectTransaction(tx);
+    const summary = 'inner' in inspected ? inspected.inner : inspected;
+    return {
+      source: summary.source,
+      sequence: summary.sequence,
+      memo: summary.memo,
+      fees_stroops: summary.fees,
+      time_bounds: summary.preconditions?.timeBounds ?? null,
+      operations: summary.operations.map(({ index, type, source, details }) => {
+        if (type === 'changeTrust') {
+          return { index, type, source, ...assetReview(details.line), limit: details.limit };
+        }
+        if (type === 'setTrustLineFlags') {
+          return {
+            index, type, source, ...assetReview(details.asset),
+            trustor: details.trustor,
+            flags: details.flags,
+          };
+        }
+        if (type === 'payment') {
+          return {
+            index, type, source, ...assetReview(details.asset),
+            destination: details.destination,
+            amount: details.amount,
+          };
+        }
+        throw new Error(`Operación inesperada en el XDR: ${type}.`);
+      }),
+    };
+  };
   writeFileSync(join(outputDir, 'trustlines.xdr'), `${trustTx.toXDR()}\n`);
   writeFileSync(join(outputDir, 'mint.xdr'), `${mintTx.toXDR()}\n`);
+  writeFileSync(join(outputDir, 'transaction-review.json'), `${JSON.stringify({
+    version: 1,
+    network: 'public',
+    unsigned: true,
+    warning: 'Compara este resumen con el lote antes de firmar los XDR.',
+    transactions: {
+      trustlines: transactionReview(trustTx),
+      mint: transactionReview(mintTx),
+    },
+  }, null, 2)}\n`);
 }
 
 if (apply) {
@@ -219,7 +265,7 @@ if (apply) {
     });
   }
   writeFileSync(join(ROOT, 'data/nfts.json'), `${JSON.stringify(existingGallery, null, 2)}\n`);
-  const currencyBlocks = items.map((item) => `\n[[CURRENCIES]]\ncode = ${tomlString(item.asset_code)}\nissuer = ${tomlString(issuer)}\nname = ${tomlString(item.title)}\ndesc = ${tomlString(item.description)}\nconditions = "Edición declarada 1/1. El emisor permanece operativo para autorizar futuras transferencias."\nimage = ${tomlString(`https://animaargenta.com/nfts/${item.slug}/front${extname(item.images.front).toLowerCase()}`)}\nis_asset_anchored = false\ndisplay_decimals = 0\n`).join('');
+  const currencyBlocks = items.map((item) => `\n[[CURRENCIES]]\ncode = ${tomlString(item.asset_code)}\nissuer = ${tomlString(issuer)}\nname = ${tomlString(item.title)}\ndesc = ${tomlString(item.description)}\nconditions = "NFT único. Emisión fijada en 1 unidad. No se reemitirá."\nimage = ${tomlString(`https://animaargenta.com/nfts/${item.slug}/front${extname(item.images.front).toLowerCase()}`)}\nis_asset_anchored = false\ndisplay_decimals = 0\n`).join('');
   writeFileSync(join(ROOT, '.well-known/stellar.toml'), stellarToml.replace('\n[DOCUMENTATION]', `${currencyBlocks}\n[DOCUMENTATION]`));
   const sitemap = readFileSync(join(ROOT, 'sitemap.xml'), 'utf8');
   const urls = items.map((item) => `  <url>\n    <loc>https://animaargenta.com/nfts/${item.slug}/</loc>\n    <lastmod>${new Date().toISOString().slice(0, 10)}</lastmod>\n    <priority>0.8</priority>\n  </url>\n`).join('');
