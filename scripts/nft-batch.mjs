@@ -177,7 +177,7 @@ writeFileSync(join(outputDir, 'stellar-plan.json'), `${JSON.stringify(stellarPla
 writeFileSync(join(outputDir, 'changes.json'), `${JSON.stringify({ mode: apply ? 'apply' : 'preview', files: previewFiles }, null, 2)}\n`);
 
 if (withXdr) {
-  const { Asset, BASE_FEE, Networks, Operation, TransactionBuilder, rpc } = await import('@stellar/stellar-sdk');
+  const { Asset, BASE_FEE, Networks, Operation, TransactionBuilder, inspectTransaction, rpc } = await import('@stellar/stellar-sdk');
   const rpcServer = new rpc.Server('https://mainnet.sorobanrpc.com');
   const load = async (account) => {
     try {
@@ -197,8 +197,54 @@ if (withXdr) {
     mintBuilder.addOperation(Operation.payment({ destination: receiver, asset, amount: '1' }));
   }
   const mintTx = mintBuilder.setTimeout(86400).build();
+  const assetReview = (asset) => ({
+    asset_code: asset.getCode(),
+    issuer: asset.getIssuer(),
+  });
+  const transactionReview = (tx) => {
+    if (tx.signatures.length !== 0) throw new Error('La revisión solo admite transacciones sin firmar.');
+    const inspected = inspectTransaction(tx);
+    const summary = 'inner' in inspected ? inspected.inner : inspected;
+    return {
+      source: summary.source,
+      sequence: summary.sequence,
+      memo: summary.memo,
+      fees_stroops: summary.fees,
+      time_bounds: summary.preconditions?.timeBounds ?? null,
+      operations: summary.operations.map(({ index, type, source, details }) => {
+        if (type === 'changeTrust') {
+          return { index, type, source, ...assetReview(details.line), limit: details.limit };
+        }
+        if (type === 'setTrustLineFlags') {
+          return {
+            index, type, source, ...assetReview(details.asset),
+            trustor: details.trustor,
+            flags: details.flags,
+          };
+        }
+        if (type === 'payment') {
+          return {
+            index, type, source, ...assetReview(details.asset),
+            destination: details.destination,
+            amount: details.amount,
+          };
+        }
+        throw new Error(`Operación inesperada en el XDR: ${type}.`);
+      }),
+    };
+  };
   writeFileSync(join(outputDir, 'trustlines.xdr'), `${trustTx.toXDR()}\n`);
   writeFileSync(join(outputDir, 'mint.xdr'), `${mintTx.toXDR()}\n`);
+  writeFileSync(join(outputDir, 'transaction-review.json'), `${JSON.stringify({
+    version: 1,
+    network: 'public',
+    unsigned: true,
+    warning: 'Compara este resumen con el lote antes de firmar los XDR.',
+    transactions: {
+      trustlines: transactionReview(trustTx),
+      mint: transactionReview(mintTx),
+    },
+  }, null, 2)}\n`);
 }
 
 if (apply) {

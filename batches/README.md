@@ -11,7 +11,9 @@
 
    `npm run nft:preview -- batches/<lote>.batch.json --xdr`
 
-6. Solo después de aprobación explícita, cambiar `approved` a `true` y aplicar los archivos:
+6. Revisar `transaction-review.json`. Debe mostrar las cuentas correctas, trustlines con límite `1`, una autorización y un pago de `1` por pieza, sin ninguna operación inesperada.
+
+7. Solo después de aprobación explícita, cambiar `approved` a `true` y aplicar los archivos:
 
    `npm run nft:apply -- batches/<lote>.batch.json`
 
