@@ -9,21 +9,34 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: anima-checks-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
     - name: Clonar el repo
-      uses: actions/checkout@v3
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Instalar Node.js
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
       with:
         node-version: '22'
 
     - name: Instalar dependencias
-      run: npm ci
+      run: npm ci --ignore-scripts --no-audit --no-fund
+
+    - name: Auditar todas las dependencias
+      run: npm audit --audit-level=low
+
+    - name: Verificar registro físico
+      run: node scripts/test-coin-registry.mjs
 
     - name: Verificar build
       run: npm run build
@@ -32,8 +45,11 @@ jobs:
       run: npm run nft:preview -- batches/belgica-1960.batch.json --xdr
 
     - name: Guardar XDR sin firmar
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
         name: anima-argenta-mint-xdr
-        path: batch-preview/lote-plata-01/*.xdr
+        path: |
+          batch-preview/lote-plata-01/*.xdr
+          batch-preview/lote-plata-01/transaction-review.json
         retention-days: 1
+

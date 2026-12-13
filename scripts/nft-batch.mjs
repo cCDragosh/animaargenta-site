@@ -274,3 +274,4 @@ if (apply) {
 
 console.log(`${apply ? 'Lote aplicado' : 'Vista previa creada'}: ${outputDir}`);
 console.log(`Piezas: ${items.length}. Firma o envío automático: NO.`);
+
