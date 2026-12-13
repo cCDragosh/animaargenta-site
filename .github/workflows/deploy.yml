@@ -28,7 +28,7 @@ jobs:
         persist-credentials: false
 
     - name: Instalar Node.js
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '22'
 
@@ -45,7 +45,7 @@ jobs:
       run: npm run build
 
     - name: Configurar GitHub Pages
-      uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
     - name: Empaquetar sitio incluyendo metadatos Stellar
       run: |
@@ -55,7 +55,7 @@ jobs:
         tar -tf "$RUNNER_TEMP/artifact.tar" | grep -q './.well-known/stellar.toml'
 
     - name: Preparar artefacto de GitHub Pages
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: github-pages
         path: ${{ runner.temp }}/artifact.tar
@@ -64,5 +64,5 @@ jobs:
 
     - name: Publicar en GitHub Pages
       id: deployment
-      uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
